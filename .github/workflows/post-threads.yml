@@ -1,0 +1,58 @@
+name: Daily Post to Threads (11:45 VN)
+
+on:
+  schedule:
+    # 11:45 AM giờ Việt Nam (UTC+7) = 04:45 UTC
+    - cron: '45 4 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Ngày cần đăng để test (YYYY-MM-DD, để trống = hôm nay theo giờ VN)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Chạy thử không đăng thật (true/false)'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  post-threads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Post today's image & caption to Threads
+        env:
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          GOOGLE_SHEET_ID: ${{ vars.GOOGLE_SHEET_ID || '1wwnF1ktc0gfGEl9OYpbCxJlDJKUF_EIpKv9AELnOBxE' }}
+          GOOGLE_SHEET_GID: ${{ vars.GOOGLE_SHEET_GID || '0' }}
+          IMAGE_BASE_URL: ${{ vars.IMAGE_BASE_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          TARGET_DATE: ${{ inputs.date }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+        run: python scripts/post_to_threads.py
+
+      - name: Commit posted log (chống đăng trùng)
+        if: success() && (github.event_name == 'schedule' || inputs.dry_run != 'true')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f posted_log.json ] && ! git diff --quiet posted_log.json; then
+            git add posted_log.json
+            git commit -m "chore: update posted_log.json [skip ci]"
+            git push
+          else
+            echo "Không có thay đổi trong posted_log.json."
+          fi
