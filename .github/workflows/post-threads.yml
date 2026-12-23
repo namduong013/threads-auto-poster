@@ -2,8 +2,12 @@ name: Daily Post to Threads (11:45 VN)
 
 on:
   schedule:
-    # 11:45 AM giờ Việt Nam (UTC+7) = 04:45 UTC
-    - cron: '45 4 * * *'
+    # GitHub Actions dễ kẹt hoặc bỏ lỡ ở phút chẵn (:00, :15, :30, :45).
+    # Đặt 2 mốc phút lẻ; posted_log.json tự chống đăng trùng nếu mốc 1 đã đăng thành công:
+    # 11:42 AM giờ Việt Nam (UTC+7) = 04:42 UTC
+    - cron: '42 4 * * *'
+    # 12:12 PM giờ Việt Nam (UTC+7) = 05:12 UTC (chạy bù nếu mốc 1 bị rớt)
+    - cron: '12 5 * * *'
   workflow_dispatch:
     inputs:
       date:
