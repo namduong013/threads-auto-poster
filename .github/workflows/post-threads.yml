@@ -49,7 +49,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -f posted_log.json ] && ! git diff --quiet posted_log.json; then
+          if [ -f posted_log.json ] && [ -n "$(git status --porcelain posted_log.json)" ]; then
             git add posted_log.json
             git commit -m "chore: update posted_log.json [skip ci]"
             git push
