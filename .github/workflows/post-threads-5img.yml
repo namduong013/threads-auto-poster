@@ -1,0 +1,64 @@
+name: Daily Post 5-Image Carousel to Threads (11:45 VN)
+
+on:
+  schedule:
+    # 11:45 sáng giờ Việt Nam (UTC+7) = 04:45 UTC (cũng được kích hoạt đúng giây bởi Cloudflare Worker onvisa-social-cron)
+    - cron: '45 4 * * *'
+    # 12:08 trưa giờ Việt Nam (UTC+7) = 05:08 UTC (lưới chạy bù; posted_5img_log.json tự chống đăng trùng)
+    - cron: '8 5 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Ngày cần đăng (vd: 24dec hoặc 2026-12-24; để trống = hôm nay theo giờ VN)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Chạy thử không đăng thật (true/false)'
+        required: false
+        default: 'true'
+      force_repost:
+        description: 'Đăng lại kể cả khi ngày đó đã có trong posted_5img_log.json (true/false)'
+        required: false
+        default: 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  post-threads-carousel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Post today's 5-image carousel to Threads
+        env:
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          MEDIA_BASE_URL: ${{ vars.MEDIA_BASE_URL || 'https://namduong013.github.io/tiktok-auto-poster/media' }}
+          GOOGLE_SHEET_5IMG_ID: ${{ vars.GOOGLE_SHEET_5IMG_ID || '1su65BqBB7XlbbGw1c7p6oODTKqR6t6WLxYi10s8hTb4' }}
+          GOOGLE_SHEET_5IMG_GID: ${{ vars.GOOGLE_SHEET_5IMG_GID || '0' }}
+          TARGET_DATE: ${{ inputs.date }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          FORCE_REPOST: ${{ github.event_name == 'workflow_dispatch' && inputs.force_repost || 'false' }}
+        run: python scripts/post_threads_5img.py
+
+      - name: Commit posted_5img_log.json (chống đăng trùng)
+        if: success() && (github.event_name == 'schedule' || inputs.dry_run != 'true')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f posted_5img_log.json ] && [ -n "$(git status --porcelain posted_5img_log.json)" ]; then
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
+            git add posted_5img_log.json
+            git commit -m "chore: update posted_5img_log.json [skip ci]"
+            git push
+          else
+            echo "Không có thay đổi trong posted_5img_log.json."
+          fi
