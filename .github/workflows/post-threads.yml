@@ -1,11 +1,11 @@
-name: Daily Post to Threads (19:16 VN)
+name: Daily Post to Threads (11:45 VN)
 
 on:
   schedule:
-    # 19:16 giờ Việt Nam (UTC+7) = 12:16 UTC
-    - cron: '16 12 * * *'
-    # 19:43 giờ Việt Nam (UTC+7) = 12:43 UTC (lưới chạy bù nếu GitHub làm rớt mốc 1; posted_log.json tự chống đăng trùng)
-    - cron: '43 12 * * *'
+    # 11:45 trưa giờ Việt Nam (UTC+7) = 04:45 UTC (cũng được kích hoạt đúng giây bởi Cloudflare Worker onvisa-social-cron)
+    - cron: '45 4 * * *'
+    # 12:08 trưa giờ Việt Nam (UTC+7) = 05:08 UTC (lưới chạy bù nếu GitHub làm rớt mốc 1; posted_log.json tự chống đăng trùng)
+    - cron: '8 5 * * *'
   workflow_dispatch:
     inputs:
       date:
