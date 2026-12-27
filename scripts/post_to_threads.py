@@ -46,6 +46,7 @@ DATE_TO_STT: dict[str, int] = {
     "15dec": 4,
     "16dec": 6,
     "17dec": 3,
+    "13jan": 30,
 }
 
 THREADS_API_BASE = "https://graph.threads.net/v1.0"

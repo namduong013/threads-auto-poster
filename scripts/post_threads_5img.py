@@ -151,7 +151,7 @@ def build_caption_for_day(date_key: str, meta: dict) -> tuple[int | None, str, s
     """
     rows, source_label = load_5img_sheet_rows()
     header = [c.strip().lower() for c in rows[0]] if rows else []
-    caption_col_idx = header.index("caption") if "caption" in header else -1
+    caption_col_idx = header.index("caption") if "caption" in header else (6 if len(header) >= 7 else -1)
 
     # Gom nhóm theo STT trong bảng 5IMG (mỗi STT gồm dòng đầu + 4 dòng slide tiếp theo)
     entries: dict[int, dict] = {}
@@ -162,15 +162,25 @@ def build_caption_for_day(date_key: str, meta: dict) -> tuple[int | None, str, s
         first = (r[0] or "").strip()
         if first.isdigit():
             current_stt = int(first)
+            explicit_cap = (r[caption_col_idx] if 0 <= caption_col_idx < len(r) else "").strip()
+            if not explicit_cap and len(r) > 6:
+                explicit_cap = (r[6] or "").strip()
             entries[current_stt] = {
                 "stt": current_stt,
                 "topic": (r[1] if len(r) > 1 else "").strip(),
                 "country": (r[2] if len(r) > 2 else "").strip(),
                 "prompts": [(r[3] if len(r) > 3 else "").strip()],
-                "explicit_caption": (r[caption_col_idx] if 0 <= caption_col_idx < len(r) else "").strip(),
+                "explicit_caption": explicit_cap,
             }
-        elif current_stt is not None and len(r) > 3 and (r[3] or "").strip():
-            entries[current_stt]["prompts"].append(r[3].strip())
+        elif current_stt is not None:
+            if len(r) > 3 and (r[3] or "").strip():
+                entries[current_stt]["prompts"].append(r[3].strip())
+            if not entries[current_stt]["explicit_caption"]:
+                sub_cap = (r[caption_col_idx] if 0 <= caption_col_idx < len(r) else "").strip()
+                if not sub_cap and len(r) > 6:
+                    sub_cap = (r[6] or "").strip()
+                if sub_cap:
+                    entries[current_stt]["explicit_caption"] = sub_cap
 
     # 1. Tìm STT từ tên file gốc trong meta.json (vd: STT18_Anh_1.png -> 18)
     stt: int | None = None
@@ -216,10 +226,33 @@ def build_caption_for_day(date_key: str, meta: dict) -> tuple[int | None, str, s
 
 
 def truncate_threads_text(text: str) -> str:
+    """Cắt gọn caption vượt quá giới hạn 500 ký tự của Threads API theo ranh giới đoạn/câu/từ tự nhiên."""
     text = text.strip()
     if len(text) <= MAX_THREADS_TEXT_LEN:
         return text
-    return text[: MAX_THREADS_TEXT_LEN - 1].rstrip() + "…"
+    limit = MAX_THREADS_TEXT_LEN - 1
+    window = text[:limit]
+    # Ưu tiên ngắt theo đoạn (\n\n) nếu còn đủ dài (>= 200 ký tự)
+    para_cut = window.rfind("\n\n")
+    if para_cut >= 200:
+        return window[:para_cut].rstrip() + "…"
+    # Ưu tiên ngắt theo cuối câu (tránh cắt ngay sau số thứ tự như "2.")
+    for sep in (". ", "! ", "? ", "\n"):
+        pos = len(window)
+        while pos >= 200:
+            cut = window.rfind(sep, 0, pos)
+            if cut < 200:
+                break
+            if sep == ". " and cut > 0 and window[cut - 1].isdigit():
+                pos = cut
+                continue
+            end_pos = cut + (1 if sep in (". ", "! ", "? ") else 0)
+            return window[:end_pos].rstrip() + "…"
+    # Ngắt theo khoảng trắng gần nhất để không cắt ngang giữa từ
+    space_cut = window.rfind(" ")
+    if space_cut >= 200:
+        return window[:space_cut].rstrip() + "…"
+    return window.rstrip() + "…"
 
 
 def api_post(url: str, data: dict[str, str]) -> dict:
