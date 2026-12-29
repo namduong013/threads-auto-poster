@@ -1,11 +1,6 @@
 name: Daily Post to Threads (11:45 VN)
 
 on:
-  schedule:
-    # 11:45 trưa giờ Việt Nam (UTC+7) = 04:45 UTC (cũng được kích hoạt đúng giây bởi Cloudflare Worker onvisa-social-cron)
-    - cron: '45 4 * * *'
-    # 12:08 trưa giờ Việt Nam (UTC+7) = 05:08 UTC (lưới chạy bù nếu GitHub làm rớt mốc 1; posted_log.json tự chống đăng trùng)
-    - cron: '8 5 * * *'
   workflow_dispatch:
     inputs:
       date:
@@ -19,6 +14,11 @@ on:
 
 permissions:
   contents: write
+
+# Khóa tuần tự để không bao giờ 2 workflow cùng git push nhánh main đè nhau -> gây mất log và đăng trùng
+concurrency:
+  group: main-branch-git-writer
+  cancel-in-progress: false
 
 jobs:
   post-threads:
@@ -54,7 +54,12 @@ jobs:
           if [ -f posted_log.json ] && [ -n "$(git status --porcelain posted_log.json)" ]; then
             git add posted_log.json
             git commit -m "chore: update posted_log.json [skip ci]"
-            git push
+            for i in 1 2 3 4; do
+              git pull --rebase origin "${GITHUB_REF_NAME:-main}" && git push && exit 0
+              echo "Push bị cạnh tranh, thử lại lần $i sau 3s..."
+              sleep 3
+            done
+            exit 1
           else
             echo "Không có thay đổi trong posted_log.json."
           fi

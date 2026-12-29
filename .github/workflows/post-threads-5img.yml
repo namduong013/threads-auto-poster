@@ -1,11 +1,6 @@
 name: Daily Post 5-Image Carousel to Threads (07:30 VN)
 
 on:
-  schedule:
-    # 07:30 sáng giờ Việt Nam (UTC+7) = 00:30 UTC (cũng được kích hoạt đúng giây bởi Cloudflare Worker onvisa-social-cron)
-    - cron: '30 0 * * *'
-    # 07:52 sáng giờ Việt Nam (UTC+7) = 00:52 UTC (lưới chạy bù; posted_5img_log.json tự chống đăng trùng)
-    - cron: '52 0 * * *'
   workflow_dispatch:
     inputs:
       date:
@@ -23,6 +18,11 @@ on:
 
 permissions:
   contents: write
+
+# Khóa tuần tự để không bao giờ 2 workflow cùng git push nhánh main đè nhau -> gây mất log và đăng trùng
+concurrency:
+  group: main-branch-git-writer
+  cancel-in-progress: false
 
 jobs:
   post-threads-carousel:
@@ -55,10 +55,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f posted_5img_log.json ] && [ -n "$(git status --porcelain posted_5img_log.json)" ]; then
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git add posted_5img_log.json
             git commit -m "chore: update posted_5img_log.json [skip ci]"
-            git push
+            for i in 1 2 3 4; do
+              git pull --rebase origin "${GITHUB_REF_NAME:-main}" && git push && exit 0
+              echo "Push bị cạnh tranh, thử lại lần $i sau 3s..."
+              sleep 3
+            done
+            exit 1
           else
             echo "Không có thay đổi trong posted_5img_log.json."
           fi

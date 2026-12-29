@@ -1,11 +1,6 @@
 name: Daily Post 1-Image Fun to Instagram (11:45 VN)
 
 on:
-  schedule:
-    # 11:45 trưa giờ Việt Nam (UTC+7) = 04:45 UTC (cũng được kích hoạt đúng giây bởi Cloudflare Worker onvisa-social-cron)
-    - cron: '45 4 * * *'
-    # 12:08 trưa giờ Việt Nam (UTC+7) = 05:08 UTC (lưới chạy bù; posted_ig_1img_log.json tự chống đăng trùng)
-    - cron: '8 5 * * *'
   workflow_dispatch:
     inputs:
       date:
@@ -23,6 +18,11 @@ on:
 
 permissions:
   contents: write
+
+# Khóa tuần tự để không bao giờ 2 workflow cùng git push nhánh main đè nhau -> gây mất log và đăng trùng
+concurrency:
+  group: main-branch-git-writer
+  cancel-in-progress: false
 
 jobs:
   post-instagram-1img:
@@ -48,10 +48,14 @@ jobs:
           if [ -n "$(git status --porcelain ig_cache/1img)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git add ig_cache/1img
             git commit -m "chore: cache 4:5 JPEG image for Instagram 1-img [skip ci]"
-            git push
+            for i in 1 2 3 4; do
+              git pull --rebase origin "${GITHUB_REF_NAME:-main}" && git push && exit 0
+              echo "Push bị cạnh tranh, thử lại lần $i sau 3s..."
+              sleep 3
+            done
+            exit 1
           fi
 
       - name: Post today's 1-image fun post to Instagram
@@ -74,10 +78,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -f posted_ig_1img_log.json ] && [ -n "$(git status --porcelain posted_ig_1img_log.json)" ]; then
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git add posted_ig_1img_log.json
             git commit -m "chore: update posted_ig_1img_log.json [skip ci]"
-            git push
+            for i in 1 2 3 4; do
+              git pull --rebase origin "${GITHUB_REF_NAME:-main}" && git push && exit 0
+              echo "Push bị cạnh tranh, thử lại lần $i sau 3s..."
+              sleep 3
+            done
+            exit 1
           else
             echo "Không có thay đổi trong posted_ig_1img_log.json."
           fi
