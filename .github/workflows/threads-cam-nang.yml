@@ -1,0 +1,71 @@
+name: Daily Post Cam Nang to Threads (19:15 VN)
+
+on:
+  schedule:
+    # 12:15 UTC = 19:15 giờ Việt Nam (UTC+7) hàng ngày
+    - cron: '15 12 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Chạy thử không đăng thật'
+        type: boolean
+        required: false
+        default: true
+      force:
+        description: 'Bỏ qua chống trùng và đăng lại bài đã có trong state'
+        type: boolean
+        required: false
+        default: false
+      target_slug:
+        description: 'Slug bài viết cụ thể (để trống = tự lấy bài mới nhất từ sitemap.xml)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+# Khóa tuần tự chung với các luồng Threads/Instagram khác để không đụng độ git push nhánh main
+concurrency:
+  group: main-branch-git-writer
+  cancel-in-progress: false
+
+jobs:
+  post-cam-nang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch latest cam-nang article and post to Threads
+        env:
+          THREADS_USER_ID: ${{ secrets.THREADS_USER_ID }}
+          THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
+          TARGET_SLUG: ${{ inputs.target_slug }}
+        run: python scripts/post_threads_cam_nang.py
+
+      - name: Commit posted state (chống đăng trùng)
+        if: success() && (github.event_name == 'schedule' || inputs.dry_run != true)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f data/threads-cam-nang-posted.json ] && [ -n "$(git status --porcelain data/threads-cam-nang-posted.json)" ]; then
+            git add data/threads-cam-nang-posted.json
+            git commit -m "chore: update threads-cam-nang-posted.json [skip ci]"
+            for i in 1 2 3 4; do
+              git pull --rebase origin "${GITHUB_REF_NAME:-main}" && git push && exit 0
+              echo "Push bị cạnh tranh, thử lại lần $i sau 3s..."
+              sleep 3
+            done
+            exit 1
+          else
+            echo "Không có thay đổi trong data/threads-cam-nang-posted.json."
+          fi
